@@ -1,0 +1,18 @@
+# ריצת הקריסטלים · Crystal Run
+
+A 3D endless runner in a single HTML file: dodge rocks, jump over logs and collect crystals.
+
+## Play
+
+Open `index.html` in a browser. No build step and no backend.
+
+- **Keyboard:** ← / → (or A / D) to switch lanes, ↑ / Space / W to jump, P / Esc to pause.
+- **Touch:** swipe left or right to switch lanes, swipe up or tap to jump, or use the on-screen buttons.
+
+## Tech
+
+- Three.js r128 from the cdnjs CDN (WebGL, soft shadows, fog)
+- Vanilla JavaScript game loop with `requestAnimationFrame`
+- All models built in code from Three.js shapes, so there are no asset files
+- RTL Hebrew UI in HTML and CSS, using the Rubik font from Google Fonts
+- High score saved in `localStorage`
