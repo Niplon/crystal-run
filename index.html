@@ -2,81 +2,85 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>ריצת הקריסטלים</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 /* VOICE: playful arcade, warm dusk
-   IDEA: a handheld arcade cabinet — the game screen sits in a chunky housing
+   IDEA: full-window arcade — the game fills the browser, the title is the first slide
    PICTURE: the live 3D runner itself, large, at the top
    COLOUR and TYPE: deep teal housing, sunset orange sky, cyan crystals, coral accent; Rubik
-   LAYOUT: modest title, game screen, big touch buttons, short how-to */
-:root{color-scheme:dark;--bg:#0f2730;--shell:#173a45;--ink:#fdf3e1;--soft:#b9d3d6;--sun:#f4a259;--gem:#4cc9f0;--hot:#ef476f}
+   LAYOUT: full-window game; intro slide with title and how-to; touch buttons float at the bottom */
+:root{color-scheme:dark;--bg:#0f2730;--shell:#173a45;--ink:#fdf3e1;--soft:#b9d3d6;--sun:#f4a259;--gem:#4cc9f0;--hot:#ef476f;
+  --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,system-ui,sans-serif;overflow-x:clip}
-.wrap{max-width:980px;margin:0 auto;padding:clamp(14px,3vw,32px) max(4vw,12px) 40px}
-h1{font-size:clamp(28px,5vw,44px);line-height:1.05;margin:0 0 4px;font-weight:800;text-wrap:balance}
-.sub{color:var(--soft);margin:0 0 16px}
-.cab{background:var(--shell);border-radius:28px;padding:12px;box-shadow:0 18px 40px #0008,inset 0 2px 0 #ffffff14}
-.screen{position:relative;height:min(68vh,620px);min-height:380px;border-radius:18px;overflow:hidden;
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+/* the game fills the whole browser window */
+.screen{position:fixed;inset:0;height:100vh;height:100dvh;overflow:hidden;
   background:linear-gradient(#1b3a4b 0%,#3d5a6c 38%,#c9805a 72%,#f4a259 100%);touch-action:none;user-select:none;-webkit-user-select:none}
 .screen canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-.hud{position:absolute;inset:12px 12px auto 12px;display:flex;justify-content:space-between;gap:8px;pointer-events:none;direction:ltr}
+.hud{position:absolute;top:calc(12px + var(--st));left:calc(12px + var(--sl));right:calc(12px + var(--sr));display:flex;justify-content:space-between;gap:8px;pointer-events:none;direction:ltr}
 .pill{background:#0f2730cc;border-radius:999px;padding:6px 14px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .pill b{color:var(--gem)}
 .pill.flash{animation:pop .35s}
 @keyframes pop{50%{transform:scale(1.18)}}
-.ov{position:absolute;inset:0;display:grid;place-items:center;text-align:center;background:#0f2730a8;padding:20px}
-.ov[hidden]{display:none}
+.ov{position:absolute;inset:0;display:grid;place-items:center;text-align:center;background:#0f2730b8;
+  padding:calc(20px + var(--st)) calc(20px + var(--sr)) calc(20px + var(--sb)) calc(20px + var(--sl));overflow-y:auto;touch-action:pan-y;z-index:2}
+.ov[hidden],[data-intro][hidden]{display:none}
 .card{max-width:360px}
+.card.intro{max-width:720px}
+.card h1{font-size:clamp(34px,7vw,64px);line-height:1.05;margin:0 0 8px;font-weight:800;text-wrap:balance;color:var(--sun);text-shadow:0 4px 0 #0006}
 .card h2{font-size:32px;line-height:1.05;margin:0 0 8px}
 .card p{margin:0 0 16px;color:var(--soft)}
+.card .sub{font-size:clamp(16px,2.2vw,20px);color:var(--ink);margin-bottom:20px}
 .big{font-size:52px;font-weight:800;color:var(--sun);line-height:1;margin:6px 0}
 button{font:inherit;cursor:pointer;border:0;color:inherit}
 .go{background:var(--hot);color:#fff;font-weight:800;font-size:18px;padding:12px 30px;border-radius:999px;min-height:48px;box-shadow:0 6px 0 #a3243f}
 .go:active{transform:translateY(3px);box-shadow:0 3px 0 #a3243f}
 button:focus-visible{outline:3px solid var(--gem);outline-offset:3px}
-.pad{display:flex;gap:10px;justify-content:center;margin-top:12px;direction:ltr}
-.pad button{flex:1;max-width:140px;min-height:64px;border-radius:18px;background:#0f2730;font-size:26px;font-weight:800;box-shadow:0 5px 0 #071419}
+/* touch buttons float over the bottom of the game; hidden when there is a mouse and keyboard */
+.pad{position:absolute;bottom:calc(14px + var(--sb));left:calc(12px + var(--sl));right:calc(12px + var(--sr));display:flex;gap:10px;justify-content:center;direction:ltr;z-index:1}
+.pad button{flex:1;max-width:140px;min-height:64px;border-radius:18px;background:#0f2730cc;font-size:26px;font-weight:800;box-shadow:0 5px 0 #071419}
 .pad button:active{transform:translateY(3px);box-shadow:0 2px 0 #071419}
-.pause{position:absolute;bottom:12px;left:12px;width:44px;height:44px;border-radius:50%;background:#0f2730cc;font-size:18px}
-.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:22px;color:var(--soft)}
-.how div{background:#173a4580;border-radius:16px;padding:12px 14px}
+@media(hover:hover) and (pointer:fine){.pad{display:none}}
+/* while a slide (intro, pause, game over) is up, hide the in-game controls under it */
+.screen:has(.ov:not([hidden])) :is(.pad,.pause){visibility:hidden}
+.pause{position:absolute;top:calc(60px + var(--st));left:calc(12px + var(--sl));width:44px;height:44px;border-radius:50%;background:#0f2730cc;font-size:18px;z-index:1}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:0 0 20px;color:var(--soft);text-align:start}
+.how div{background:#173a45cc;border-radius:16px;padding:12px 14px}
 .how strong{color:var(--ink);display:block}
 kbd{font:inherit;background:#0f2730;border-radius:6px;padding:0 6px}
 @media(prefers-reduced-motion:reduce){.pill.flash{animation:none}}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <h1>ריצת הקריסטלים</h1>
-  <p class="sub">משחק ריצה תלת־ממדי: התחמקו מסלעים, קפצו מעל גזעים ואספו קריסטלים.</p>
-  <div class="cab">
-    <div class="screen" id="screen">
-      <div class="hud"><span class="pill" id="sc">0 m</span><span class="pill" id="gm"><b>◆</b> 0</span><span class="pill" id="bs">שיא 0</span></div>
-      <button class="pause" id="pz" aria-label="השהיה">❚❚</button>
-      <div class="ov" id="ov">
-        <div class="card">
-          <h2 id="ovT">מוכנים?</h2>
-          <div class="big" id="ovS" hidden></div>
-          <p id="ovP">החליקו שמאלה/ימינה להחלפת מסלול ולמעלה לקפיצה. במקלדת: חצים או רווח.</p>
-          <button class="go" id="start">התחלה</button>
-        </div>
+<div class="screen" id="screen">
+  <div class="hud"><span class="pill" id="sc">0 m</span><span class="pill" id="gm"><b>◆</b> 0</span><span class="pill" id="bs">שיא 0</span></div>
+  <button class="pause" id="pz" aria-label="השהיה">❚❚</button>
+  <div class="pad">
+    <button id="bl" aria-label="שמאלה">◀</button>
+    <button id="bj" aria-label="קפיצה">▲</button>
+    <button id="br" aria-label="ימינה">▶</button>
+  </div>
+  <div class="ov" id="ov">
+    <div class="card intro" id="card">
+      <!-- intro slide: shown only before the first game -->
+      <h1 data-intro>ריצת הקריסטלים</h1>
+      <p class="sub" data-intro>משחק ריצה תלת־ממדי: התחמקו מסלעים, קפצו מעל גזעים ואספו קריסטלים.</p>
+      <div class="how" data-intro>
+        <div><strong>סלעים אפורים</strong>אי אפשר לקפוץ מעליהם – רק לעבור מסלול.</div>
+        <div><strong>גזעים חומים</strong>נמוכים מספיק כדי לקפוץ מעליהם.</div>
+        <div><strong>קריסטלים</strong>כל אחד שווה 25 נקודות. המהירות עולה עם הזמן.</div>
       </div>
-      <p id="err" style="position:absolute;inset:auto 0 40% 0;text-align:center;margin:0" hidden>טוען את המנוע התלת־ממדי…</p>
-    </div>
-    <div class="pad">
-      <button id="bl" aria-label="שמאלה">◀</button>
-      <button id="bj" aria-label="קפיצה">▲</button>
-      <button id="br" aria-label="ימינה">▶</button>
+      <h2 id="ovT" hidden></h2>
+      <div class="big" id="ovS" hidden></div>
+      <p id="ovP">החליקו שמאלה/ימינה להחלפת מסלול ולמעלה לקפיצה. במקלדת: חצים או רווח.</p>
+      <button class="go" id="start">התחלה</button>
     </div>
   </div>
-  <div class="how">
-    <div><strong>סלעים אפורים</strong>אי אפשר לקפוץ מעליהם – רק לעבור מסלול.</div>
-    <div><strong>גזעים חומים</strong>נמוכים מספיק כדי לקפוץ מעליהם.</div>
-    <div><strong>קריסטלים</strong>כל אחד שווה 25 נקודות. המהירות עולה עם הזמן.</div>
-  </div>
+  <p id="err" style="position:absolute;inset:auto 0 40% 0;text-align:center;margin:0" hidden>טוען את המנוע התלת־ממדי…</p>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -173,7 +177,8 @@ function reset(){
 }
 function hud(){$('sc').textContent=Math.floor(dist)+' m';$('gm').innerHTML='<b>◆</b> '+gems;}
 function score(){return Math.floor(dist)+gems*25}
-function start(){reset();state='play';$('ov').hidden=true;$('pz').textContent='❚❚';}
+function endIntro(){document.querySelectorAll('[data-intro]').forEach(e=>e.hidden=true);$('card').classList.remove('intro');$('ovT').hidden=false;}
+function start(){endIntro();reset();state='play';$('ov').hidden=true;$('pz').textContent='❚❚';}
 function over(){
   state='over';shake=.5;const s=score(),record=s>best;
   if(record){best=s;try{localStorage.setItem('crystal-best',best)}catch(e){}}
