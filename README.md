@@ -1,5 +1,7 @@
 # ריצת הקריסטלים · Crystal Run
 
+> **New:** [ארץ הרוחות (Spirit Land)](adventure/) – a 3D adventure game in progress, in `adventure/`. See [the design doc](docs/design.md).
+
 A 3D endless runner in a single HTML file: dodge rocks, jump over logs and collect crystals.
 
 ## Play
