@@ -232,10 +232,12 @@ export function buildWorld(scene) {
     blending: THREE.AdditiveBlending, color: 0xd9fbff }));
   scene.add(motes);
 
-  function update(t) {
+  function update(t, night = 0) {
     water.position.y = WATER_Y + Math.sin(t * 0.8) * 0.04;
     lanterns.forEach((l, i) => { l.position.y += Math.sin(t * 1.5 + i) * 0.003; l.rotation.y = t + i; });
-    treeLight.intensity = 5 + Math.sin(t * 1.3) * 1.2;
+    treeLight.intensity = (5 + Math.sin(t * 1.3) * 1.2) * (1 + night * 2.2); // the tree shines brighter at night
+    treeLight.distance = 14 + night * 8;
+    motes.material.size = 0.35 + night * 0.2;
     const a = moteGeo.attributes.position;
     for (let i = 0; i < N; i++) {
       const s = seeds[i];
