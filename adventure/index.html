@@ -20,11 +20,45 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,system-
 .screen canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .chip{position:absolute;top:calc(12px + var(--st));right:calc(12px + var(--sr));background:#0f2730b0;border-radius:999px;padding:6px 14px;font-weight:600;font-size:14px;pointer-events:none}
 .chip b{color:var(--spirit);font-weight:600}
+@media(max-width:700px){.chip{display:none}}
+/* hunger meter */
+.meter{position:absolute;top:calc(12px + var(--st));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;
+  background:#0f2730b0;border-radius:999px;padding:6px 12px 6px 14px;font-weight:600;font-size:14px;pointer-events:none;white-space:nowrap}
+.meter .bar{width:120px;height:10px;border-radius:99px;background:#ffffff26;overflow:hidden;direction:ltr}
+.meter i{display:block;height:100%;width:40%;background:linear-gradient(90deg,#f4a259,#ffd27a);border-radius:99px;transition:width .3s}
+.meter.low i{background:linear-gradient(90deg,#ef476f,#f4a259)}
+.meter.low{animation:throb 1.4s infinite}
+.meter.fed{animation:pop .45s}
+@keyframes throb{50%{box-shadow:0 0 0 3px #ef476f66}}
+@keyframes pop{50%{transform:translateX(-50%) scale(1.12)}}
+@media(max-width:700px){.meter{left:calc(66px + var(--sl));transform:none;padding:6px 10px}.meter .bar{width:70px}
+  @keyframes pop{50%{transform:scale(1.12)}}}
+/* quest list */
+.quest{position:absolute;top:calc(56px + var(--st));right:calc(12px + var(--sr));display:grid;gap:2px;background:#0f2730b0;border-radius:14px;
+  padding:8px 14px;font-size:14px;pointer-events:none;max-width:46vw}
+.quest b{color:var(--sun)}
+.quest span{color:var(--soft)}
+.quest span.ok{color:#9ee6a4}
+.quest .next{color:var(--spirit)}
+@media(max-width:700px){.quest{top:calc(12px + var(--st));font-size:12.5px;padding:6px 10px}}
+/* interaction prompt (keyboard) and action button (touch) */
+.prompt{position:absolute;left:50%;bottom:calc(96px + var(--sb));transform:translateX(-50%);background:#0f2730e0;border-radius:999px;
+  padding:8px 16px;font-weight:600;pointer-events:none;box-shadow:0 6px 18px #0006;white-space:nowrap}
+.prompt kbd{font:inherit;background:var(--ink);color:var(--bg);border-radius:6px;padding:0 7px;margin-inline-end:6px}
+.prompt[hidden]{display:none}
+@media(pointer:coarse){.prompt{display:none}}
+.act{position:absolute;right:calc(110px + var(--sr));bottom:calc(30px + var(--sb));width:68px;height:68px;border-radius:50%;background:#f4a259;
+  font-size:30px;box-shadow:0 5px 0 #a8642c;z-index:2;display:none;animation:pulse 1.2s infinite}
+.act:active{transform:translateY(3px);box-shadow:0 2px 0 #a8642c}
+@keyframes pulse{50%{box-shadow:0 5px 0 #a8642c,0 0 0 8px #f4a25944}}
+@media(pointer:coarse){.act:not([hidden]){display:block}}
+/* edges darken when the fox is hungry */
+.hungry{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity 1s;background:radial-gradient(ellipse at center,transparent 55%,#3a0d16aa 100%)}
 .pause{position:absolute;top:calc(12px + var(--st));left:calc(12px + var(--sl));width:44px;height:44px;border-radius:50%;background:#0f2730b0;font-size:18px;z-index:1}
 .toast{position:absolute;left:50%;bottom:calc(28px + var(--sb));transform:translate(-50%,12px);max-width:min(560px,86vw);text-align:center;
   background:#0f2730d9;border-radius:16px;padding:10px 18px;font-size:clamp(15px,2vw,18px);opacity:0;transition:opacity .5s,transform .5s;pointer-events:none;box-shadow:0 8px 24px #0006}
 .toast.show{opacity:1;transform:translate(-50%,0)}
-@media(pointer:coarse){.toast{bottom:auto;top:calc(64px + var(--st))}}
+@media(pointer:coarse){.toast{bottom:auto;top:calc(92px + var(--st))}}
 .ov{position:absolute;inset:0;display:grid;place-items:center;text-align:center;background:linear-gradient(#0f2730d0,#0f273090);
   padding:calc(20px + var(--st)) calc(20px + var(--sr)) calc(20px + var(--sb)) calc(20px + var(--sl));overflow-y:auto;touch-action:pan-y;z-index:3}
 .ov[hidden],[data-intro][hidden]{display:none}
@@ -53,9 +87,9 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--spirit);outline-off
   font-size:28px;font-weight:800;box-shadow:0 5px 0 #071419;z-index:2;display:none}
 .jump:active{transform:translateY(3px);box-shadow:0 2px 0 #071419}
 @media(pointer:coarse){.jump{display:block}}
-.screen:has(.ov:not([hidden])) :is(.jump,.pause,.chip){visibility:hidden}
+.screen:has(.ov:not([hidden])) :is(.jump,.pause,.chip,.meter,.quest,.prompt,.act){visibility:hidden}
 #loading{position:absolute;inset:auto 0 12% 0;text-align:center;margin:0;z-index:4;color:var(--soft)}
-@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}.meter,.act{animation:none!important}}
 </style>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js" } }
@@ -67,6 +101,11 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--spirit);outline-off
   <button class="pause" id="pz" aria-label="השהיה">❚❚</button>
   <div class="joy" id="joyBase" hidden></div>
   <div class="joy" id="joyKnob" hidden></div>
+  <div class="hungry" id="hungry"></div>
+  <div class="meter" id="meter" role="img" aria-label="שובע"><span>🍂</span><div class="bar"><i id="food"></i></div></div>
+  <div class="quest" id="quest" aria-live="polite"></div>
+  <div class="prompt" id="prompt" hidden><kbd>E</kbd><span></span></div>
+  <button class="act" id="act" hidden aria-label="פעולה"></button>
   <button class="jump" id="jump" aria-label="קפיצה">▲</button>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div class="ov" id="ov">
@@ -77,8 +116,8 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--spirit);outline-off
       <div class="needs" data-intro><span>🍂 אוכל</span><span>🪨 מסתור</span><span>🐾 להקה</span></div>
       <h2 id="ovT" hidden></h2>
       <p id="ovP" class="keys">
-        <span class="mouse-only">WASD או החצים לזוז · רווח לקפוץ · גרירה עם העכבר להסתכל מסביב · גלגלת לזום</span>
-        <span class="touch-only">צד שמאל של המסך – ג'ויסטיק · צד ימין – להסתכל מסביב · ▲ לקפוץ</span>
+        <span class="mouse-only">WASD או החצים לזוז · רווח לקפוץ · E לאכול ולתפוס · גרירה עם העכבר להסתכל מסביב</span>
+        <span class="touch-only">צד שמאל – ג'ויסטיק · צד ימין – להסתכל מסביב · ▲ לקפוץ · הכפתור הכתום לאכול ולתפוס</span>
       </p>
       <button class="go" id="go">להתחיל</button>
       <div data-intro><a class="back" href="../">← למשחק הריצה</a></div>

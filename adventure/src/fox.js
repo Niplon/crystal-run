@@ -56,6 +56,9 @@ export class Fox {
     this.vel = new THREE.Vector3();
     this.vy = 0; this.grounded = true; this.facing = 0; // face north (-z), toward the island
     this.phase = 0; this.speed = 0; this.wading = false; this.blockedByWater = false;
+    this.mods = { speed: 1, jump: 1 };  // hunger slows the fox down
+    this.eatT = 0;                      // > 0 while eating (can't move)
+    this.pounceT = 0;                   // > 0 while leaping at a fish
     // round contact shadow so the fox stays readable in shade and mid-jump
     this.blob = new THREE.Mesh(new THREE.CircleGeometry(0.5, 20), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.22, depthWrite: false }));
     this.blob.rotation.x = -Math.PI / 2; scene.add(this.blob);
@@ -68,11 +71,13 @@ export class Fox {
     const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
     const want = fwd.multiplyScalar(move.y).add(right.multiplyScalar(move.x));
     if (want.lengthSq() > 1) want.normalize();
+    if (this.eatT > 0) { this.eatT -= dt; want.set(0, 0, 0); }
+    if (this.pounceT > 0) this.pounceT -= dt;
 
     const groundHere = heightAt(this.pos.x, this.pos.z);
     this.wading = groundHere < -0.15;
-    const maxSpeed = this.wading ? 3.2 : 6.5;
-    const accel = this.grounded ? 14 : 5;
+    const maxSpeed = (this.wading ? 3.2 : 6.5) * this.mods.speed;
+    const accel = this.pounceT > 0 ? 0 : this.grounded ? 14 : 5;
     this.vel.x += (want.x * maxSpeed - this.vel.x) * Math.min(1, accel * dt);
     this.vel.z += (want.z * maxSpeed - this.vel.z) * Math.min(1, accel * dt);
 
@@ -90,7 +95,7 @@ export class Fox {
 
     // vertical: gravity, jump, stick to slopes
     const ground = heightAt(this.pos.x, this.pos.z);
-    if (jump && this.grounded) { this.vy = this.wading ? 6 : 8.5; this.grounded = false; }
+    if (jump && this.grounded && this.eatT <= 0) { this.vy = (this.wading ? 6 : 8.5) * this.mods.jump; this.grounded = false; }
     this.vy -= 26 * dt;
     this.pos.y += this.vy * dt;
     if (this.pos.y <= ground || (this.grounded && this.vy <= 0 && this.pos.y - ground < 0.5)) {
@@ -108,6 +113,18 @@ export class Fox {
     this.sync(dt);
   }
 
+  /** Stop and eat for a moment. */
+  eat(seconds = 1.4) { this.eatT = seconds; this.vel.set(0, 0, 0); }
+
+  /** Leap forward, e.g. at a fish. Returns false if the fox is in the air. */
+  pounce(dir) {
+    if (!this.grounded || this.eatT > 0) return false;
+    if (dir) this.facing = Math.atan2(-dir.x, -dir.z);
+    this.vel.set(-Math.sin(this.facing) * 5.5, 0, -Math.cos(this.facing) * 5.5);
+    this.vy = 6.5; this.grounded = false; this.pounceT = 0.5;
+    return true;
+  }
+
   sync(dt) {
     const { root, body, legs, tail, head } = this.m;
     root.position.copy(this.pos);
@@ -118,9 +135,13 @@ export class Fox {
     legs[0].rotation.x = sw; legs[3].rotation.x = sw; legs[1].rotation.x = -sw; legs[2].rotation.x = -sw;
     if (!this.grounded) legs.forEach((l, i) => (l.rotation.x = i < 2 ? -0.7 : 0.7));
     body.position.y = Math.abs(Math.sin(this.phase)) * 0.08 * run;
-    body.rotation.x = this.grounded ? 0 : Math.max(-0.35, Math.min(0.35, -this.vy * 0.04));
+    body.rotation.x = this.grounded ? 0 : Math.max(-0.35, Math.min(0.35, this.vy * 0.04));
     tail.rotation.z = Math.sin(this.phase * 0.5) * (0.15 + 0.25 * (1 - run));
     head.rotation.x = Math.sin(this.phase * 0.25) * 0.04 * (1 - run);
+    if (this.eatT > 0) { // head down, nibbling
+      head.rotation.x = -0.75 + Math.sin(this.eatT * 22) * 0.12;
+      body.rotation.x = -0.18;
+    }
     const g = heightAt(this.pos.x, this.pos.z);
     this.blob.position.set(this.pos.x, Math.max(g, 0.02) + 0.03, this.pos.z);
     this.blob.scale.setScalar(Math.max(0.4, 1 - (this.pos.y - g) * 0.2));

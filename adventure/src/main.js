@@ -1,8 +1,9 @@
-// Spirit Land – step 1: the island, the fox, the camera and the controls.
+// Spirit Land – the island, the fox, the camera, the controls and food.
 import * as THREE from 'three';
 import { buildWorld, heightAt, TREE_POS } from './world.js';
 import { Fox } from './fox.js';
 import { Input } from './input.js';
+import { buildFood, BERRY_FOOD, FISH_FOOD } from './food.js';
 
 const $ = id => document.getElementById(id);
 const screen = $('screen');
@@ -31,7 +32,73 @@ const SUN_DIR = new THREE.Vector3(-0.55, 0.7, -0.45).normalize();
 
 const world = buildWorld(scene);
 const fox = new Fox(scene, world.start, world.colliders);
-const input = new Input(screen, { joyBase: $('joyBase'), joyKnob: $('joyKnob'), jumpBtn: $('jump') });
+const food = buildFood(scene, world.start, world.colliders);
+const input = new Input(screen, { joyBase: $('joyBase'), joyKnob: $('joyKnob'), jumpBtn: $('jump'), actBtn: $('act') });
+
+// ---------- hunger ----------
+// 0..100. Starts low: the fox hasn't eaten since the flood. Empty never kills, it only slows the fox down.
+const DRAIN = 100 / 600;             // a full belly lasts about 10 minutes
+const hunger = { value: 40 };
+function feed(n) {
+  hunger.value = Math.min(100, hunger.value + n);
+  const el = $('meter'); el.classList.remove('fed'); void el.offsetWidth; el.classList.add('fed');
+}
+function updateHunger(dt) {
+  hunger.value = Math.max(0, hunger.value - DRAIN * dt);
+  const v = hunger.value;
+  fox.mods.speed = v <= 0 ? 0.6 : v < 25 ? 0.8 : 1;
+  fox.mods.jump = v <= 0 ? 0.7 : v < 25 ? 0.85 : 1;
+  $('food').style.width = v + '%';
+  $('meter').classList.toggle('low', v < 25);
+  $('hungry').style.opacity = v < 25 ? String(Math.min(0.9, (25 - v) / 25 + 0.25)) : '0';
+  if (v < 25) once('hungry', 'הבטן מקרקרת. השועל נחלש – צריך לאכול משהו.');
+  if (v <= 0) once('starving', 'השועל רעב מאוד וכמעט לא מסוגל לרוץ. פירות או דג – עכשיו.');
+}
+
+// ---------- quests ----------
+const quest = { berries: false, fish: false };
+function renderQuest() {
+  const done = quest.berries && quest.fish;
+  $('quest').innerHTML = done
+    ? '<b>אוכל ✓</b><span class="next">הבא: מסתור לפני הלילה (בקרוב)</span>'
+    : `<b>למצוא אוכל</b><span class="${quest.berries ? 'ok' : ''}">${quest.berries ? '✓' : '○'} לאכול פירות יער</span>` +
+      `<span class="${quest.fish ? 'ok' : ''}">${quest.fish ? '✓' : '○'} לתפוס דג במים הרדודים</span>`;
+}
+renderQuest();
+
+// ---------- interaction: eat berries, leap at fish ----------
+const ICON = { berries: '🍓', fish: '🐟' }, VERB = { berries: 'לאכול פירות', fish: 'לזנק על הדג' };
+let target = null, leaping = false;
+function updateInteraction(act) {
+  target = fox.eatT > 0 || leaping ? null : food.nearest(fox.pos);
+  const pr = $('prompt'), btn = $('act');
+  if (target) { pr.querySelector('span').textContent = VERB[target.kind]; btn.textContent = ICON[target.kind]; btn.setAttribute('aria-label', VERB[target.kind]); }
+  pr.hidden = btn.hidden = !target;
+  if (target?.kind === 'fish') once('fishnear', 'דגים! הם מהירים. התקרבו וזנקו עליהם ברגע הנכון.');
+
+  if (act && target?.kind === 'berries') {
+    food.eatBush(target); fox.eat(); feed(BERRY_FOOD);
+    if (!quest.berries) {
+      quest.berries = true; renderQuest();
+      sayNow('פירות חמוצים־מתוקים. זה עוזר, אבל לא יחזיק לאורך זמן.',
+          'במים הרדודים ליד החוף משהו נוצץ… אולי דגים?');
+    }
+  } else if (act && target?.kind === 'fish') {
+    const dir = target.pos.clone().sub(fox.pos).setY(0).normalize();
+    if (fox.pounce(dir)) leaping = true;
+  }
+  // while leaping, any fish close to the fox is caught
+  if (leaping) {
+    const f = food.fishAt(fox.pos, 1.0);
+    if (f) {
+      food.catchFish(f); feed(FISH_FOOD); leaping = false; fox.eat(1.8);
+      if (!quest.fish) { quest.fish = true; renderQuest(); sayNow('תפסת דג! סוף סוף ארוחה אמיתית.'); }
+    } else if (fox.grounded && fox.pounceT <= 0) {
+      leaping = false; once('miss', 'פספוס. הדגים חוזרים במעגל – נסו שוב כשהם מתקרבים.');
+    }
+  }
+  if (quest.berries && quest.fish) once('fed', 'הבטן מלאה. אבל השמש כבר נמוכה… צריך למצוא מסתור לפני הלילה.');
+}
 
 // ---------- camera: orbits behind the fox ----------
 const cam = { yaw: 0, pitch: 0.38, dist: 8, target: fox.pos.clone().add(new THREE.Vector3(0, 1.1, 0)) };
@@ -66,6 +133,8 @@ new ResizeObserver(() => {
 const toastEl = $('toast');
 let toastQueue = [], toastTimer = 0;
 function say(...lines) { toastQueue.push(...lines); if (toastTimer <= 0) nextToast(); }
+/** A reaction to something the player just did: show it now, ahead of queued story lines. */
+function sayNow(...lines) { toastQueue = [...lines, ...toastQueue]; nextToast(); }
 function nextToast() {
   const line = toastQueue.shift();
   if (!line) { toastEl.classList.remove('show'); toastTimer = 0; return; }
@@ -81,7 +150,8 @@ const ov = $('ov');
 function begin() {
   if (state === 'intro') {
     say('המים נסוגו. השועל מתעורר על חוף זר, רטוב ולבד.',
-        'הבית נעלם. עכשיו צריך למצוא אוכל, מסתור… ואולי גם להקה.');
+        'הבית נעלם. עכשיו צריך למצוא אוכל, מסתור… ואולי גם להקה.',
+        'השועל רעב. אולי יש משהו לאכול בשיחים שמעל החוף.');
     setTimeout(() => once('hint', matchMedia('(pointer:coarse)').matches
       ? 'גררו בצד שמאל כדי לזוז, ובצד ימין כדי להסתכל מסביב.'
       : 'WASD או החצים לזוז, רווח לקפוץ, וגרירה עם העכבר כדי להסתכל מסביב.'), 400);
@@ -110,27 +180,31 @@ camera.position.set(world.start.x, world.start.y + 6, world.start.z + 10);
 cam.yaw = 0; // camera south of the fox, looking north toward the island
 let last = performance.now(), t = 0;
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
+  const real = (now - last) / 1000, dt = Math.min(0.05, real); last = now; t += dt;
   const live = state === 'play';
-  const inp = live ? input.poll() : { move: { x: 0, y: 0 }, jump: false, look: { dx: 0, dy: 0 }, zoom: 0 };
+  const inp = live ? input.poll() : { move: { x: 0, y: 0 }, jump: false, act: false, look: { dx: 0, dy: 0 }, zoom: 0 };
   if (state === 'intro') cam.yaw = Math.sin(t * 0.15) * 0.5;   // slow sway behind the title slide
   fox.update(live ? dt : 0, inp.move, inp.jump, cam.yaw);
   updateCamera(dt, inp.look, inp.zoom, inp.move.y > 0.2);
   world.update(t);
+  food.update(live ? dt : 0, t);
 
   // the sun's shadow box follows the fox
   sun.target.position.copy(fox.pos);
   sun.position.copy(fox.pos).addScaledVector(SUN_DIR, 60);
 
   if (live) {
+    updateHunger(dt);
+    updateInteraction(inp.act);
     if (fox.blockedByWater) once('deep', 'המים עמוקים מדי. השועל לא מעז להיכנס פנימה.');
     if (fox.wading) once('wade', 'המים קרים. כדאי לא להתרחק מהחוף.');
     if (fox.pos.distanceTo(TREE_POS) < 14) once('tree', 'עץ עתיק, גבוה מכל השאר. אורות קטנים מרחפים בין הענפים…', 'משהו כאן ער. אבל עוד לא הזמן.');
-    if (toastTimer > 0 && (toastTimer -= dt) <= 0) nextToast();
+    if (toastTimer > 0 && (toastTimer -= Math.min(real, 0.25)) <= 0) nextToast(); // real seconds, so slow devices still read at normal speed
   }
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 window.__gameReady = true;
+window.__game = { fox, food, hunger, quest, cam }; // handle for tests and debugging in the console
 $('loading').hidden = true;

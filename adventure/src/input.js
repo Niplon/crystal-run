@@ -1,10 +1,11 @@
 // Keyboard, mouse and touch input.
 // Touch: a floating joystick on the left half, camera drag on the right half, and a jump button.
 export class Input {
-  constructor(el, { joyBase, joyKnob, jumpBtn }) {
+  constructor(el, { joyBase, joyKnob, jumpBtn, actBtn }) {
     this.keys = new Set();
     this.move = { x: 0, y: 0 };
     this.jumpQueued = false;
+    this.actQueued = false;      // eat / catch / talk
     this.look = { dx: 0, dy: 0 };   // camera drag since last frame, in pixels
     this.zoom = 0;
     this.lastLook = -1e9;           // time of the last manual camera move
@@ -17,6 +18,7 @@ export class Input {
       const k = e.key.toLowerCase();
       if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
       if ((k === ' ' || e.code === 'Space') && !e.repeat) this.jumpQueued = true;
+      if ((e.code === 'KeyE' || e.key === 'Enter') && !e.repeat) this.actQueued = true;
       this.keys.add(e.code);
     });
     addEventListener('keyup', e => this.keys.delete(e.code));
@@ -55,6 +57,7 @@ export class Input {
     el.addEventListener('contextmenu', e => e.preventDefault());
 
     jumpBtn.addEventListener('pointerdown', e => { e.preventDefault(); if (this.enabled) this.jumpQueued = true; });
+    actBtn.addEventListener('pointerdown', e => { e.preventDefault(); if (this.enabled) this.actQueued = true; });
   }
 
   /** Read and reset this frame's input. */
@@ -68,10 +71,10 @@ export class Input {
       if (m > 0.15) { x = this.joy.x; y = this.joy.y; }
     }
     this.move.x = x; this.move.y = y;
-    const out = { move: this.move, jump: this.jumpQueued, look: { ...this.look }, zoom: this.zoom };
-    this.jumpQueued = false; this.look.dx = this.look.dy = 0; this.zoom = 0;
+    const out = { move: this.move, jump: this.jumpQueued, act: this.actQueued, look: { ...this.look }, zoom: this.zoom };
+    this.jumpQueued = this.actQueued = false; this.look.dx = this.look.dy = 0; this.zoom = 0;
     return out;
   }
 
-  reset() { this.keys.clear(); this.joy = null; this.drag = null; this.jumpQueued = false; }
+  reset() { this.keys.clear(); this.joy = null; this.drag = null; this.jumpQueued = this.actQueued = false; }
 }
