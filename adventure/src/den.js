@@ -96,6 +96,8 @@ export function buildDen(scene, start, colliders) {
     return den.open;
   };
   den.clearedCount = () => piles.filter(p => p.cleared).length;
+  /** Where the fox curls up to sleep: in the mouth of the den. */
+  den.bedSpot = () => local(0, -0.75).setY(heightAt(local(0, -0.75).x, local(0, -0.75).z));
   /** Where the fox stands after waking up: just outside, facing out. */
   den.wakeSpot = () => local(0, -2.3).setY(heightAt(local(0, -2.3).x, local(0, -2.3).z));
   return den;

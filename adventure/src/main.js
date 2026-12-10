@@ -96,26 +96,64 @@ renderQuest();
 // ---------- sleeping in the den ----------
 let sleeping = false;
 const canSleep = () => sky.clock.tod >= 0.72 || sky.clock.tod < 0.2;
+// The fox curls up in the mouth of the den and the night passes in a few seconds:
+// the camera watches from outside while the stars turn and the sky brightens.
+const SLEEP_LEN = 7;                 // seconds of real time
+const sleepScene = { t: 0, from: 0, to: 0 };
+const denGlow = new THREE.PointLight(0xffc68a, 0, 5, 1.5);   // a warm, safe glow in the den's mouth while the fox sleeps
+denGlow.position.copy(den.bedSpot()).add(new THREE.Vector3(0, 1.2, 0)); scene.add(denGlow);
 function sleep() {
-  sleeping = true; input.enabled = false; input.reset();
-  $('fade').classList.add('on');
-  setTimeout(() => {
-    sky.clock.tod = 0.27; spirits.clear();
-    fox.pos.copy(den.wakeSpot()); fox.vel.set(0, 0, 0); fox.facing = den.facing;
-    cam.yaw = den.facing + Math.PI; cam.pitch = 0.3;   // look back at the fox with the den behind it
-    cam.target.copy(fox.pos).add(new THREE.Vector3(0, 1.1, 0));
-    feed(-12);                                          // you wake up hungry
-    const first = !quest.slept;
-    quest.slept = true;
-    if (quest.stage === 'shelter') setStage('morning');
-    setTimeout(() => {
-      $('fade').classList.remove('on'); sleeping = false; if (state === 'play') input.enabled = true;
-      if (first) sayNow('בוקר. לראשונה מאז השיטפון, השועל ישן בלי לפחד.',
-                        'יש לו אוכל, ויש לו מסתור. אבל משהו עדיין חסר…',
-                        'האורות בעץ העתיק עדיין דולקים. אולי שם יש תשובות.');
-      else sayNow('בוקר חדש על גדת הנהר.');
-    }, 900);
-  }, 1300);
+  sleeping = true; input.enabled = false; input.reset(); leaping = false;
+  fox.pos.copy(den.bedSpot()); fox.vel.set(0, 0, 0); fox.vy = 0; fox.facing = den.facing; fox.sleepTarget = 1;
+  sleepScene.t = 0;
+  sleepScene.from = sky.clock.tod;
+  sleepScene.to = sky.clock.tod >= 0.5 ? 1.27 : 0.27;                 // on to the next sunrise
+  $('fade').classList.add('dim');
+  toastQueue = [];                                                     // drop old story lines, this moment is quiet
+  sayNow('השועל מתכרבל בפתח המאורה. סוף סוף שקט.');
+}
+function updateSleep(real) {
+  const s = sleepScene;
+  s.t = Math.min(SLEEP_LEN, s.t + Math.min(real, 0.25));
+  const k = s.t / SLEEP_LEN, e = k * k * (3 - 2 * k);
+  sky.clock.tod = (s.from + (s.to - s.from) * e) % 1;
+  denGlow.intensity = 3 * fox.sleepAmt * sky.state.night;
+  if (k > 0.82) fox.sleepTarget = 0;                                   // stretch and get up as the sun rises
+  if (k > 0.75) $('fade').classList.remove('dim');
+  if (k >= 1) wake();
+}
+/** During sleep the camera is placed by hand: in front of the den and a little to the side, drifting slowly. */
+function sleepCamera() {
+  const f = den.facing, out = new THREE.Vector3(-Math.sin(f), 0, -Math.cos(f)), side = new THREE.Vector3(Math.cos(f), 0, -Math.sin(f));
+  const k = sleepScene.t / SLEEP_LEN, bed = den.bedSpot();
+  const p = bed.clone().addScaledVector(out, 4.2 - k * 0.6).addScaledVector(side, 1.6 - k * 1.2).add(new THREE.Vector3(0, 1.9, 0));
+  p.y = Math.max(p.y, heightAt(p.x, p.z) + 0.8);
+  camera.position.copy(p);
+  camera.lookAt(bed.x, bed.y + 0.45, bed.z);
+  cam.target.copy(fox.pos).add(new THREE.Vector3(0, 1.1, 0));            // so the normal camera picks up smoothly after waking
+  cam.yaw = Math.atan2(p.x - bed.x, p.z - bed.z);
+}
+function wake() {
+  sleeping = false; fox.sleepTarget = 0; cam.dist = 8; cam.pitch = 0.38; denGlow.intensity = 0;
+  if (state === 'play') input.enabled = true;
+  feed(-12);                                                           // you wake up hungry
+  const first = !quest.slept;
+  quest.slept = true;
+  if (quest.stage === 'shelter') setStage('morning');
+  if (first) sayNow('בוקר. לראשונה מאז השיטפון, השועל ישן בלי לפחד.',
+                    'יש לו אוכל, ויש לו מסתור. אבל משהו עדיין חסר…',
+                    'האורות בעץ העתיק עדיין דולקים. אולי שם יש תשובות.');
+  else sayNow('בוקר חדש על גדת הנהר.');
+}
+// "z z z" floating over the sleeping fox, placed on screen from the fox's 3D position
+const zzz = $('zzz'), headPos = new THREE.Vector3();
+function updateZzz() {
+  const show = fox.sleepAmt > 0.6 && state === 'play';
+  zzz.hidden = !show;
+  if (!show) return;
+  headPos.copy(fox.pos).add(new THREE.Vector3(0, 1.4, 0)).project(camera);
+  const r = screen.getBoundingClientRect();
+  zzz.style.transform = `translate(${(headPos.x * 0.5 + 0.5) * r.width}px,${(-headPos.y * 0.5 + 0.5) * r.height}px)`;
 }
 
 // ---------- interaction: eat, fish, clear branches, sleep ----------
@@ -269,8 +307,9 @@ function frame(now) {
   const live = state === 'play';
   const inp = live && !sleeping ? input.poll() : { move: { x: 0, y: 0 }, jump: false, act: false, look: { dx: 0, dy: 0 }, zoom: 0 };
   if (state === 'intro') cam.yaw = Math.sin(t * 0.15) * 0.5;   // slow sway behind the title slide
-  fox.update(live && !sleeping ? dt : 0, inp.move, inp.jump, cam.yaw);
-  updateCamera(dt, inp.look, inp.zoom, inp.move.y > 0.2);
+  if (sleeping) { if (live) updateSleep(real); fox.sync(live ? dt : 0); }
+  else fox.update(live ? dt : 0, inp.move, inp.jump, cam.yaw);
+  if (sleeping && live) sleepCamera(); else updateCamera(dt, inp.look, inp.zoom, inp.move.y > 0.2);
   const env = sky.update(live && !sleeping ? dt : 0, live);
   world.update(t, env.night);
   food.update(live ? dt : 0, t);
@@ -283,13 +322,14 @@ function frame(now) {
   if (live) {
     if (!sleeping) updateHunger(dt);
     updateInteraction(inp.act);
-    updateNight(sleeping ? 0 : dt, t, env.night);
+    updateNight(dt, t, env.night);   // spirits keep moving while the fox sleeps (it is safe in the den) and fade at dawn
     if (fox.blockedByWater) once('deep', 'המים עמוקים מדי. השועל לא מעז להיכנס פנימה.');
     if (fox.wading) once('wade', 'המים קרים. כדאי לא להתרחק מהחוף.');
     if (fox.pos.distanceTo(TREE_POS) < 14) once('tree', 'עץ עתיק, גבוה מכל השאר. אורות קטנים מרחפים בין הענפים…', 'משהו כאן ער. אבל עוד לא הזמן.');
     if (env.night > 0.6 && Math.hypot(fox.pos.x - TREE_POS.x, fox.pos.z - TREE_POS.z) < TREE_SAFE) once('treesafe', 'באור של העץ העתיק השועל מרגיש מוגן.');
     if (toastTimer > 0 && (toastTimer -= Math.min(real, 0.25)) <= 0) nextToast(); // real seconds, so slow devices still read at normal speed
   }
+  updateZzz();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }

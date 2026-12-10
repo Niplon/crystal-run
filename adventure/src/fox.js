@@ -59,6 +59,7 @@ export class Fox {
     this.mods = { speed: 1, jump: 1 };  // hunger slows the fox down
     this.eatT = 0;                      // > 0 while eating (can't move)
     this.pounceT = 0;                   // > 0 while leaping at a fish
+    this.sleepTarget = 0; this.sleepAmt = 0; // 1 = curled up asleep; the pose blends toward the target
     // round contact shadow so the fox stays readable in shade and mid-jump
     this.blob = new THREE.Mesh(new THREE.CircleGeometry(0.5, 20), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.22, depthWrite: false }));
     this.blob.rotation.x = -Math.PI / 2; scene.add(this.blob);
@@ -142,6 +143,18 @@ export class Fox {
       head.rotation.x = -0.75 + Math.sin(this.eatT * 22) * 0.12;
       body.rotation.x = -0.18;
     }
+    // sleeping: lie down, legs tucked, head on the paws, tail wrapped along the side, slow breathing
+    this.sleepAmt += (this.sleepTarget - this.sleepAmt) * Math.min(1, dt * 2.5);
+    const k = this.sleepAmt;
+    if (k > 0.001) {
+      this.sleepPhase = (this.sleepPhase || 0) + dt;
+      body.position.y = -0.3 * k;
+      legs[0].rotation.x = legs[1].rotation.x = -1.35 * k;
+      legs[2].rotation.x = legs[3].rotation.x = 1.35 * k;
+      head.rotation.x = -0.5 * k; head.rotation.z = 0.25 * k;
+      tail.rotation.x = 1.15 + (0.15 - 1.15) * k; tail.rotation.z = 1.45 * k;
+      body.scale.set(1, 1 + Math.sin(this.sleepPhase * 1.8) * 0.035 * k, 1);
+    } else { body.scale.set(1, 1, 1); head.rotation.z = 0; tail.rotation.x = 1.15; }
     const g = heightAt(this.pos.x, this.pos.z);
     this.blob.position.set(this.pos.x, Math.max(g, 0.02) + 0.03, this.pos.z);
     this.blob.scale.setScalar(Math.max(0.4, 1 - (this.pos.y - g) * 0.2));
