@@ -8,6 +8,8 @@ import { createDayNight } from './daynight.js';
 import { buildDen } from './den.js';
 import { buildSpirits, TREE_SAFE } from './spirits.js';
 import { buildEffects } from './effects.js';
+import { buildGuide } from './guide.js';
+import { buildSparks } from './sparks.js';
 
 const $ = id => document.getElementById(id);
 const screen = $('screen');
@@ -39,6 +41,8 @@ const fox = new Fox(scene, world.start, world.colliders);
 const food = buildFood(scene, world.start, world.colliders);
 const den = buildDen(scene, world.start, world.colliders);
 const spirits = buildSpirits(scene);
+const guide = buildGuide(scene, world.start, world.colliders);
+const sparks = buildSparks(scene, world.colliders);
 const effects = buildEffects(scene, world.start);
 const sky = createDayNight(scene, { sun, hemi, sky: world.sky, sunDisc: world.sunDisc });
 const input = new Input(screen, { joyBase: $('joyBase'), joyKnob: $('joyKnob'), jumpBtn: $('jump'), actBtn: $('act') });
@@ -79,15 +83,19 @@ function updateHunger(dt) {
 }
 
 // ---------- quests ----------
-// stages: food -> shelter -> morning (end of what is built so far)
-const quest = { stage: 'food', berries: false, fish: false, foundDen: false, slept: false };
+// stages: food -> spirit -> shelter -> morning (end of what is built so far)
+const quest = { stage: 'food', berries: false, fish: false, met: false, foundDen: false, slept: false };
+const SPARKS_NEEDED = 5;
+let sparkCount = 0;
 const line = (done, text) => `<span class="${done ? 'ok' : ''}">${done ? '✓' : '○'} ${text}</span>`;
 function renderQuest() {
   const q = quest, el = $('quest');
   if (q.stage === 'food') el.innerHTML = '<b>למצוא אוכל</b>' + line(q.berries, 'לאכול פירות יער') + line(q.fish, 'לתפוס דג במים הרדודים');
+  else if (q.stage === 'spirit') el.innerHTML = '<b>האורות בעץ העתיק</b>' + line(q.met, 'לדבר עם מי שמחכה ליד העץ') +
+    (q.met ? line(sparkCount >= SPARKS_NEEDED, `לאסוף ניצוצות רוח (${Math.min(sparkCount, SPARKS_NEEDED)}/${SPARKS_NEEDED})`) + line(false, 'לחזור אל הרוח המדריכה') : '');
   else if (q.stage === 'shelter') el.innerHTML = '<b>מסתור לפני הלילה</b>' + line(q.foundDen, 'למצוא מחסה – עקבו אחרי האור') +
     line(den.open, `לפנות את הענפים (${den.clearedCount()}/3)`) + line(q.slept, 'לישון במאורה כשמחשיך');
-  else el.innerHTML = '<b>אוכל ✓ · מסתור ✓</b><span class="next">הבא: העץ העתיק (בקרוב)</span>';
+  else el.innerHTML = '<b>אוכל ✓ · מסתור ✓</b><span class="next">הבא: להקה (בקרוב)</span>';
 }
 function setStage(stage) {
   quest.stage = stage;
@@ -95,6 +103,97 @@ function setStage(stage) {
   renderQuest();
 }
 renderQuest();
+
+// ---------- talking with the guide ----------
+const FOX = 'השועל', GUIDE = 'הרוח המדריכה';
+const dlg = $('dialog');
+let talk = null;   // { lines, i, done, opened }
+function converse(lines, done) {
+  talk = { lines, i: 0, done, opened: performance.now() };
+  input.enabled = false; input.reset(); toastQueue = []; nextToast();
+  // stand the fox in front of her, on the side it came from
+  const away = new THREE.Vector3(fox.pos.x - guide.pos.x, 0, fox.pos.z - guide.pos.z);
+  if (away.lengthSq() < 0.01) away.set(0, 0, 1);
+  away.normalize().multiplyScalar(2.6).add(guide.pos);
+  fox.pos.set(away.x, heightAt(away.x, away.z), away.z); fox.vel.set(0, 0, 0); fox.vy = 0; fox.grounded = true; fox.speed = 0;
+  fox.facing = Math.atan2(-(guide.pos.x - away.x), -(guide.pos.z - away.z));
+  $('prompt').hidden = $('act').hidden = true;
+  showLine(); dlg.hidden = false; $('dlgNext').focus({ preventScroll: true });
+}
+function showLine() {
+  const [who, text, then] = talk.lines[talk.i];
+  $('dlgWho').textContent = who; $('dlgText').textContent = text;
+  dlg.classList.toggle('me', who === FOX);
+  then?.();
+}
+function advance() {
+  if (!talk || state !== 'play' || performance.now() - talk.opened < 300) return;
+  if (++talk.i < talk.lines.length) return showLine();
+  const { done } = talk; talk = null; dlg.hidden = true; input.enabled = true; input.reset();
+  done?.();
+}
+dlg.addEventListener('pointerup', advance);
+$('dlgNext').addEventListener('click', e => { if (e.detail === 0) advance(); });   // keyboard activation only; taps arrive as pointerup
+addEventListener('keydown', e => {
+  if (!talk || e.repeat || !['Enter', 'Space', 'KeyE'].includes(e.code)) return;
+  e.preventDefault(); advance();
+});
+
+/** The camera steps to the side so both the fox and the guide are in view. */
+function dialogCamera(dt) {
+  const mid = fox.pos.clone().add(guide.pos).multiplyScalar(0.5);
+  const along = guide.pos.clone().sub(fox.pos).setY(0).normalize();
+  const side = new THREE.Vector3(-along.z, 0, along.x);
+  const narrow = camera.aspect < 0.8;
+  const p = mid.clone().addScaledVector(side, narrow ? 8 : 5.6).addScaledVector(along, -2.2);
+  p.y = Math.max(mid.y + 2.6, heightAt(p.x, p.z) + 1);
+  camera.position.lerp(p, Math.min(1, dt * 4));
+  const look = mid.clone(); look.y += narrow ? 0.3 : 0.9;       // leave room for the text box below
+  cam.target.lerp(look, Math.min(1, dt * 4));
+  camera.lookAt(cam.target);
+  cam.yaw = Math.atan2(camera.position.x - fox.pos.x, camera.position.z - fox.pos.z);
+  camDist = camera.position.distanceTo(cam.target);
+}
+
+function addSparks(n) {
+  sparkCount = Math.max(0, sparkCount + n);
+  $('sparkN').textContent = sparkCount;
+  const el = $('sparks'); el.hidden = false; el.classList.remove('fed'); void el.offsetWidth; el.classList.add('fed');
+  if (quest.stage === 'spirit') {
+    renderQuest();
+    if (sparkCount >= SPARKS_NEEDED) once('enough', 'חמישה ניצוצות. הם רוטטים קלות. צריך לחזור אל העץ.');
+  }
+}
+
+function talkToGuide() {
+  if (quest.stage === 'food') {
+    converse([[GUIDE, 'אז התעוררת, קטן. אבל בטן ריקה לא שומעת טוב.'], [GUIDE, 'אכול קודם – פירות ודג. אחר כך נדבר.']]);
+  } else if (quest.stage === 'spirit' && !quest.met) {
+    converse([
+      [GUIDE, 'אז התעוררת, קטן. המים הביאו אותך רחוק.'],
+      [FOX, 'איפה אני? ואיפה הבית שלי?'],
+      [GUIDE, 'זו ארץ הרוחות. כאן חיות ורוחות חולקות את אותה האדמה.'],
+      [GUIDE, 'את הבית הישן לקחו המים. בית חדש אפשר לבנות.'],
+      [GUIDE, 'צריך שלושה דברים: אוכל, מסתור ולהקה. את הראשון כבר מצאת.'],
+      [GUIDE, 'ויש עוד משהו. תסתכל סביבך…', () => sparks.reveal()],
+      [GUIDE, 'אלה ניצוצות רוח. בעזרתם רוחות שומעות אותך.'],
+      [GUIDE, 'אסוף חמישה וחזור אליי. פשוט לך אליהם – הם יבואו.'],
+    ], () => { quest.met = true; $('sparks').hidden = false; renderQuest(); });
+  } else if (quest.stage === 'spirit' && sparkCount < SPARKS_NEEDED) {
+    converse([[GUIDE, `עוד לא. חסרים לך ${SPARKS_NEEDED - sparkCount}. הם זוהרים סביב העץ.`]]);
+  } else if (quest.stage === 'spirit') {
+    converse([
+      [GUIDE, 'יפה. הם נמשכים אליך. זה לא קורה לכל אחד.'],
+      [GUIDE, 'שמור עליהם. בלילה יוצאות צלליות, והן רעבות לאור.'],
+      [GUIDE, 'הן לא רעות. משהו בהן נשבר. אל תילחם בהן – תתחבא.'],
+      [GUIDE, 'השמש יורדת. בין הגבעות יש מאורה. לך אחרי האור.'],
+    ], () => { setStage('shelter'); say('השמש כבר נמוכה. רחוק בין הגבעות עולה אור חיוור.'); });
+  } else if (quest.stage === 'shelter') {
+    converse([[GUIDE, 'המאורה, קטן. לפני החושך. האור מראה את הדרך.']]);
+  } else {
+    converse([[GUIDE, 'ישנת. טוב.'], [GUIDE, 'אבל להקה לא מוצאים בשינה. בלילה הבא – הקשב לנהר.']]);
+  }
+}
 
 // ---------- sleeping in the den ----------
 let sleeping = false;
@@ -145,7 +244,7 @@ function wake() {
   if (quest.stage === 'shelter') setStage('morning');
   if (first) sayNow('בוקר. לראשונה מאז השיטפון, השועל ישן בלי לפחד.',
                     'יש לו אוכל, ויש לו מסתור. אבל משהו עדיין חסר…',
-                    'האורות בעץ העתיק עדיין דולקים. אולי שם יש תשובות.');
+                    'אבל להקה עוד אין. אולי הרוח המדריכה תדע איפה להתחיל.');
   else sayNow('בוקר חדש על גדת הנהר.');
 }
 // "z z z" floating over the sleeping fox, placed on screen from the fox's 3D position
@@ -160,12 +259,13 @@ function updateZzz() {
 }
 
 // ---------- interaction: eat, fish, clear branches, sleep ----------
-const ICON = { berries: '🍓', fish: '🐟', branches: '🪵', den: '🌙' };
-const VERB = { berries: 'לאכול פירות', fish: 'לזנק על הדג', branches: 'לפנות ענפים', den: 'להיכנס ולישון' };
+const ICON = { guide: '💬', berries: '🍓', fish: '🐟', branches: '🪵', den: '🌙' };
+const VERB = { guide: 'לדבר', berries: 'לאכול פירות', fish: 'לזנק על הדג', branches: 'לפנות ענפים', den: 'להיכנס ולישון' };
 let target = null, leaping = false;
 function updateInteraction(act) {
   const near = den.nearest(fox.pos);
-  target = fox.eatT > 0 || leaping || sleeping ? null : near?.item ?? food.nearest(fox.pos);
+  const atGuide = Math.hypot(fox.pos.x - guide.pos.x, fox.pos.z - guide.pos.z) < 3.2 ? guide : null;
+  target = fox.eatT > 0 || leaping || sleeping ? null : atGuide ?? near?.item ?? food.nearest(fox.pos);
   const pr = $('prompt'), btn = $('act');
   if (target) {
     const verb = target.kind === 'den' && !canSleep() ? 'להציץ למאורה' : VERB[target.kind];
@@ -174,7 +274,9 @@ function updateInteraction(act) {
   pr.hidden = btn.hidden = !target;
   if (target?.kind === 'fish') once('fishnear', 'דגים! הם מהירים. התקרבו וזנקו עליהם ברגע הנכון.');
 
-  if (act && target?.kind === 'berries') {
+  if (act && target?.kind === 'guide') {
+    talkToGuide();
+  } else if (act && target?.kind === 'berries') {
     food.eatBush(target); fox.eat(); feed(BERRY_FOOD);
     if (!quest.berries) {
       quest.berries = true; renderQuest();
@@ -203,8 +305,8 @@ function updateInteraction(act) {
     }
   }
   if (quest.stage === 'food' && quest.berries && quest.fish) {
-    setStage('shelter');
-    say('הבטן מלאה. אבל השמש כבר נמוכה…', 'צריך למצוא מסתור לפני הלילה. רחוק בין הגבעות עולה אור חיוור.');
+    setStage('spirit');
+    say('הבטן מלאה. ופתאום האורות בעץ העתיק מהבהבים, כאילו קוראים.');
   }
   if (quest.stage === 'shelter' && !quest.foundDen && fox.pos.distanceTo(den.pos) < 7) {
     quest.foundDen = true; den.beam.visible = false; renderQuest();
@@ -221,6 +323,8 @@ function updateNight(dt, t, night) {
     const away = new THREE.Vector3(fox.pos.x - r.touched.pos.x, 0, fox.pos.z - r.touched.pos.z).normalize();
     fox.vel.copy(away.multiplyScalar(7)); fox.vy = 5; fox.grounded = false; fox.pounceT = 0.35;
     feed(-10);
+    const lost = Math.min(3, sparkCount);
+    if (lost) { addSparks(-lost); sparks.scatter(fox.pos, lost); once('lost', 'ניצוצות נפלו! אפשר לאסוף אותם שוב.'); }
     $('chill').classList.remove('on'); void $('chill').offsetWidth; $('chill').classList.add('on');
     if (!seen.has('touched')) { seen.add('touched'); sayNow('רוח צל חלפה דרך השועל. קור עובר בכל הגוף…'); }
     else sayNow('ברר… קר.');
@@ -251,8 +355,10 @@ function updateCamera(dt, look, zoom, moving) {
   const dir = off.clone().normalize();
   for (let s = 1.2; s < cam.dist; s += 0.4) {
     const px = cam.target.x + dir.x * s, py = cam.target.y + dir.y * s, pz = cam.target.z + dir.z * s;
-    if (py - heightAt(px, pz) > 3.2) break;           // high enough above the ground to clear rocks
-    if (bigColliders.some(c => (px - c.x) ** 2 + (pz - c.z) ** 2 < (c.r + 0.3) ** 2)) { dist = Math.max(1.6, s - 0.5); break; }
+    const rock = py - heightAt(px, pz) <= 3.2 &&      // higher than that clears every rock
+      bigColliders.some(c => (px - c.x) ** 2 + (pz - c.z) ** 2 < (c.r + 0.3) ** 2);
+    const leaves = world.canopies.some(c => (px - c.x) ** 2 + (py - c.y) ** 2 + (pz - c.z) ** 2 < (c.r + 0.2) ** 2);
+    if (rock || leaves) { dist = Math.max(1.6, s - 0.5); break; }
   }
   camDist += (dist - camDist) * Math.min(1, dt * (dist < camDist ? 20 : 3));   // snap in fast, ease back out
   const p = cam.target.clone().addScaledVector(dir, camDist);
@@ -282,7 +388,7 @@ function begin() {
       ? 'גררו בצד שמאל כדי לזוז, ובצד ימין כדי להסתכל מסביב.'
       : 'WASD או החצים לזוז, רווח לקפוץ, וגרירה עם העכבר כדי להסתכל מסביב.'), 400);
   }
-  state = 'play'; ov.hidden = true; input.enabled = !sleeping; $('pz').textContent = '❚❚';
+  state = 'play'; ov.hidden = true; input.enabled = !sleeping && !talk; $('pz').textContent = '❚❚';
   for (const el of document.querySelectorAll('[data-intro]')) el.hidden = true;
   $('ovT').hidden = false;
 }
@@ -308,28 +414,30 @@ let last = performance.now(), t = 0;
 function frame(now) {
   const real = (now - last) / 1000, dt = Math.min(0.05, real); last = now; t += dt;
   const live = state === 'play';
-  const inp = live && !sleeping ? input.poll() : { move: { x: 0, y: 0 }, jump: false, act: false, look: { dx: 0, dy: 0 }, zoom: 0 };
+  const inp = live && !sleeping && !talk ? input.poll() : { move: { x: 0, y: 0 }, jump: false, act: false, look: { dx: 0, dy: 0 }, zoom: 0 };
   if (state === 'intro') cam.yaw = Math.sin(t * 0.15) * 0.5;   // slow sway behind the title slide
   if (sleeping) { if (live) updateSleep(real); fox.sync(live ? dt : 0); }
   else fox.update(live ? dt : 0, inp.move, inp.jump, cam.yaw);
-  if (sleeping && live) sleepCamera(); else updateCamera(dt, inp.look, inp.zoom, inp.move.y > 0.2);
-  const env = sky.update(live && !sleeping ? dt : 0, live);
+  if (sleeping && live) sleepCamera(); else if (talk) dialogCamera(dt); else updateCamera(dt, inp.look, inp.zoom, inp.move.y > 0.2);
+  const env = sky.update(live && !sleeping && !talk ? dt : 0, live && !talk);
   world.update(t, env.night);
   food.update(live ? dt : 0, t);
   den.update(dt, t);
+  guide.update(dt, t, fox.pos, !!talk);
+  { const got = sparks.update(live && !talk ? dt : 0, t, fox.pos); if (got) addSparks(got); }
   effects.update(live ? dt : 0, t, fox, env.night, sleeping);
 
   // the light's shadow box follows the fox
   sun.target.position.copy(fox.pos);
   sun.position.copy(fox.pos).addScaledVector(env.lightDir, 60);
 
-  if (live) {
+  if (live && !talk) {
     if (!sleeping) updateHunger(dt);
     updateInteraction(inp.act);
     updateNight(dt, t, env.night);   // spirits keep moving while the fox sleeps (it is safe in the den) and fade at dawn
     if (fox.blockedByWater) once('deep', 'המים עמוקים מדי. השועל לא מעז להיכנס פנימה.');
     if (fox.wading) once('wade', 'המים קרים. כדאי לא להתרחק מהחוף.');
-    if (fox.pos.distanceTo(TREE_POS) < 14) once('tree', 'עץ עתיק, גבוה מכל השאר. אורות קטנים מרחפים בין הענפים…', 'משהו כאן ער. אבל עוד לא הזמן.');
+    if (fox.pos.distanceTo(TREE_POS) < 14) once('tree', 'עץ עתיק, גבוה מכל השאר. מישהו זוהר עומד לידו…');
     if (env.night > 0.6 && Math.hypot(fox.pos.x - TREE_POS.x, fox.pos.z - TREE_POS.z) < TREE_SAFE) once('treesafe', 'באור של העץ העתיק השועל מרגיש מוגן.');
     if (toastTimer > 0 && (toastTimer -= Math.min(real, 0.25)) <= 0) nextToast(); // real seconds, so slow devices still read at normal speed
   }
@@ -339,5 +447,5 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 window.__gameReady = true;
-window.__game = { fox, food, den, spirits, sky, hunger, quest, cam, renderer }; // handle for tests and debugging in the console
+window.__game = { guide, sparks, get sparkCount() { return sparkCount; }, get talking() { return !!talk; }, fox, food, den, spirits, sky, hunger, quest, cam, renderer }; // handle for tests and debugging in the console
 $('loading').hidden = true;

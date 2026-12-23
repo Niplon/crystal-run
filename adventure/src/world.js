@@ -83,6 +83,7 @@ class Batch {
 
 export function buildWorld(scene) {
   const colliders = []; // {x, z, r} circles the fox can't walk through
+  const canopies = [];  // {x, y, z, r} leafy balls the camera must not end up inside
   const rand = rng(1337);
 
   // ---------- sky ----------
@@ -250,6 +251,7 @@ export function buildWorld(scene) {
       if (rand() < 0.55) { pines.add(base, rand() * 6, s, leafCols[(rand() * 4) | 0]); pines2.add(base, rand() * 6, s, leafCols[(rand() * 4) | 0]); }
       else crowns.add(base, rand() * 6, V(s, s * (0.8 + rand() * 0.3), s), crownCols[(rand() * 4) | 0]);
       colliders.push({ x, z, r: 0.35 * s + 0.25 });
+      canopies.push({ x, y: h + 2.4 * s, z, r: 1.35 * s });
     } else if (h > 0.4 && roll < 0.13 && !keepClear(x, z, 4)) {
       const s = 0.5 + rand() * 1.1;
       rocks.add(V(x, h + 0.2 * s, z), rand() * 6, V(s, s * (0.6 + rand() * 0.5), s), rockCols[(rand() * 3) | 0], rand(), rand());
@@ -275,6 +277,12 @@ export function buildWorld(scene) {
     if (Math.hypot(x - start.x, z - start.z) < 2.5) continue;
     rand() < 0.4 ? logs.add(V(x, h + 0.15, z), rand() * 6, V(0.6 + rand() * 0.6, 1, 1)) : branches.add(V(x, h + 0.06, z), rand() * 6, 0.8 + rand() * 0.8);
   }
+
+  // keep the meeting place beside the ancient tree open, so nothing blocks the view of a conversation
+  const meet = V(TREE_POS.x + 2.4, 0, TREE_POS.z + 4.2);
+  const inMeet = p => Math.hypot(p.x - meet.x, p.z - meet.z) < 5.5;
+  rocks.items = rocks.items.filter(it => !inMeet(it.pos));
+  for (let i = colliders.length - 1; i >= 0; i--) if (inMeet(colliders[i])) colliders.splice(i, 1);
 
   // extra meadow grass and flower patches (their own random sequence, so the layout above stays put)
   const extra = rng(2024);
@@ -351,5 +359,5 @@ export function buildWorld(scene) {
     a.needsUpdate = true;
   }
 
-  return { start, colliders, update, sky, sunDisc };
+  return { start, colliders, canopies, update, sky, sunDisc };
 }
