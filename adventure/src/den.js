@@ -1,8 +1,9 @@
 // The den: an abandoned burrow under rocks, blocked by branches the flood washed in.
 import * as THREE from 'three';
 import { heightAt, rng, TREE_POS } from './world.js';
+import { toon, ink, blob } from './toon.js';
 
-const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.95, flatShading: true, ...o });
+const M = (color, o = {}) => toon(color, o);
 
 /** A dry, gentle hillside a short walk inland, away from trees and the ancient tree. */
 function findDenSpot(start, colliders) {
@@ -29,17 +30,17 @@ export function buildDen(scene, start, colliders) {
   const g = new THREE.Group(); g.position.copy(pos); g.position.y -= 0.15; g.rotation.y = facing;
   const local = (x, z) => new THREE.Vector3(x, 0, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), facing).add(pos);
 
-  const rock = M(0x857a70), rock2 = M(0x6f665f), moss = M(0x4f8a55), dark = new THREE.MeshBasicMaterial({ color: 0x0b0c10 });
+  const rock = M(0xbcb0bd), rock2 = M(0xa39bb2), moss = M(0x6fce62), dark = new THREE.MeshBasicMaterial({ color: 0x0b0c10 });
   const add = (geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, ry = 0) => {
     const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.y = ry;
-    m.castShadow = m.receiveShadow = true; g.add(m); return m;
+    m.castShadow = m.receiveShadow = true; ink(m, 0.04 / Math.min(sx, sy, sz)); g.add(m); return m;
   };
-  const dod = r => new THREE.DodecahedronGeometry(r, 0);
-  add(dod(2.1), rock, 0, 1.0, 1.4, 1.45, 1.0, 1.15, 0.4);     // the hill of rock behind
-  add(dod(1.0), rock2, -1.35, 0.75, -0.45, 0.8, 1.25, 1, 1);   // left post
-  add(dod(1.0), rock2, 1.35, 0.75, -0.45, 0.8, 1.25, 1, 2);    // right post
-  add(dod(1.1), rock, 0, 1.85, -0.35, 1.75, 0.6, 1.05, 0.2);   // lintel
-  add(new THREE.IcosahedronGeometry(1.2, 0), moss, 0, 2.35, 0.6, 1.6, 0.45, 1.3);
+  const dod = r => blob(r, 1, 0.1, r * 3);
+  add(dod(2.1), rock, 0, 1.0, 1.75, 1.4, 1.0, 0.8, 0);     // the hill of rock behind
+  add(dod(0.92), rock2, -1.38, 0.75, -0.45, 0.8, 1.25, 1, 1);   // left post
+  add(dod(0.92), rock2, 1.38, 0.75, -0.45, 0.8, 1.25, 1, 2);    // right post
+  add(dod(1.1), rock, 0, 1.95, -0.2, 1.75, 0.55, 0.9, 0);   // lintel
+  add(blob(1.2, 2, 0.14, 4), moss, 0, 2.4, 0.9, 1.6, 0.45, 1.1);
   const mouth = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.5), dark);
   mouth.position.set(0, 0.85, -0.15); mouth.rotation.y = Math.PI; g.add(mouth);
   scene.add(g);
@@ -47,13 +48,13 @@ export function buildDen(scene, start, colliders) {
   for (const sx of [-1.35, 1.35]) { const p = local(sx, -0.45); colliders.push({ x: p.x, z: p.z, r: 0.85 }); }
 
   // branch piles in front of the entrance
-  const stickG = new THREE.CylinderGeometry(0.06, 0.09, 1.5, 5); stickG.rotateZ(Math.PI / 2);
-  const stickM = M(0x6b5040);
+  const stickG = new THREE.CylinderGeometry(0.06, 0.09, 1.5, 7); stickG.rotateZ(Math.PI / 2);
+  const stickM = M(0xa9754e);
   const piles = [[-0.55, -1.35], [0.5, -1.55], [0.05, -0.95]].map(([x, z], i) => {
     const p = new THREE.Group(); p.position.set(x, 0.18, z);
     for (let k = 0; k < 4; k++) {
       const s = new THREE.Mesh(stickG, stickM);
-      s.rotation.set(0, k * 0.8 + i, (k - 1.5) * 0.25); s.position.y = k * 0.11; s.castShadow = true; p.add(s);
+      s.rotation.set(0, k * 0.8 + i, (k - 1.5) * 0.25); s.position.y = k * 0.11; s.castShadow = true; ink(s, 0.022); p.add(s);
     }
     g.add(p);
     return { kind: 'branches', group: p, pos: local(x, z), cleared: false, t: 0 };
@@ -97,7 +98,7 @@ export function buildDen(scene, start, colliders) {
   };
   den.clearedCount = () => piles.filter(p => p.cleared).length;
   /** Where the fox curls up to sleep: in the mouth of the den. */
-  den.bedSpot = () => local(0, -0.75).setY(heightAt(local(0, -0.75).x, local(0, -0.75).z));
+  den.bedSpot = () => local(0, -1.35).setY(heightAt(local(0, -1.35).x, local(0, -1.35).z));
   /** Where the fox stands after waking up: just outside, facing out. */
   den.wakeSpot = () => local(0, -2.3).setY(heightAt(local(0, -2.3).x, local(0, -2.3).z));
   return den;

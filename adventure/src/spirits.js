@@ -3,17 +3,18 @@
 // a touch chills it (costs hunger) and pushes it back. They avoid the ancient tree's light.
 import * as THREE from 'three';
 import { heightAt, DEEP, TREE_POS } from './world.js';
+import { toon, ink, blob } from './toon.js';
 
 export const TREE_SAFE = 10;        // the ancient tree's light keeps them this far away
 const SEE = 13, SPEED_WANDER = 1.6, SPEED_CHASE = 4.6, COUNT = 4;
 
 function buildModel() {
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
-  const shade = new THREE.MeshStandardMaterial({ color: 0x1a1830, emissive: 0x0d0b22, roughness: 1, flatShading: true, transparent: true, opacity: 0.85 });
+  const shade = toon(0x2a2450, { emissive: 0x14103a, transparent: true, opacity: 0.85 });
   const eyeM = new THREE.MeshBasicMaterial({ color: 0xc9f4ff });
-  const torso = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 0), shade); torso.scale.set(0.8, 0.8, 1.6); torso.position.y = 0.85; body.add(torso);
+  const torso = new THREE.Mesh(blob(0.55, 2, 0.12, 2), shade); torso.scale.set(0.8, 0.8, 1.6); torso.position.y = 0.85; body.add(torso);
   const head = new THREE.Group(); head.position.set(0, 1.25, -0.85); body.add(head);
-  head.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.36, 0), shade));
+  head.add(new THREE.Mesh(blob(0.36, 2, 0.08, 5), shade));
   const snout = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.5, 4), shade); snout.rotation.x = -Math.PI / 2; snout.position.set(0, -0.08, -0.4); head.add(snout);
   for (const s of [-1, 1]) {
     const ear = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.38, 4), shade); ear.position.set(s * 0.18, 0.35, 0.05); head.add(ear);
@@ -26,6 +27,8 @@ function buildModel() {
   }
   // wisps trailing from the back, like smoke
   const tail = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.4, 5), shade); tail.position.set(0, 1.0, 1.2); tail.rotation.x = Math.PI / 2 + 0.4; body.add(tail);
+  const rim = []; g.traverse(o => { if (o.isMesh && o.material === shade) rim.push(o); });
+  rim.forEach(o => ink(o, 0.035, 0x8a6bff));
   return { g, body, legs, tail, shade };
 }
 

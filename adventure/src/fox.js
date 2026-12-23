@@ -1,50 +1,61 @@
 // The fox: model built from shapes, plus movement, gravity, collisions and animation.
 import * as THREE from 'three';
 import { heightAt, DEEP } from './world.js';
-
-const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, flatShading: true, ...o });
+import { toon, inked } from './toon.js';
 
 function buildModel() {
   const root = new THREE.Group();          // turns to face the movement direction (model faces -z)
   const body = new THREE.Group();          // bobs while running
   root.add(body);
-  const fur = M(0xe8843c), cream = M(0xfff1dc), dark = M(0x2a1f1c);
+  const fur = toon(0xff8a2a, { emissive: 0x2a0e00 }), cream = toon(0xfff6e6, { emissive: 0x221a12 });
+  const dark = toon(0x4a2c2a), pink = toon(0xff9d9d, { emissive: 0x331111 });
+  const black = new THREE.MeshBasicMaterial({ color: 0x21141c }), white = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const ball = (r, mat, x, y, z, sx = 1, sy = 1, sz = 1, line = 0.028) => {
+    const geo = new THREE.SphereGeometry(r, 24, 16);
+    const m = line ? inked(geo, mat, line / Math.min(sx, sy, sz)) : new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z); m.scale.set(sx, sy, sz); return m;
+  };
 
-  const torso = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 1), fur);
-  torso.scale.set(0.9, 0.82, 1.35); torso.position.y = 0.62; body.add(torso);
-  const chest = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 1), cream);
-  chest.position.set(0, 0.55, -0.38); chest.scale.set(0.9, 0.9, 0.7); body.add(chest);
+  body.add(ball(0.4, fur, 0, 0.62, 0.05, 0.95, 0.9, 1.28));
+  body.add(ball(0.29, cream, 0, 0.58, -0.3, 0.92, 0.95, 0.85, 0));
 
-  const head = new THREE.Group(); head.position.set(0, 0.95, -0.55); body.add(head);
-  const skull = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 1), fur); head.add(skull);
-  const cheeks = new THREE.Mesh(new THREE.IcosahedronGeometry(0.22, 1), cream);
-  cheeks.position.set(0, -0.1, -0.12); cheeks.scale.set(1.2, 0.7, 1); head.add(cheeks);
-  const snout = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.34, 6), cream);
-  snout.rotation.x = -Math.PI / 2; snout.position.set(0, -0.06, -0.36); head.add(snout);
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), dark); nose.position.set(0, -0.04, -0.53); head.add(nose);
+  // a big round head with big shiny eyes
+  const head = new THREE.Group(); head.position.set(0, 1.04, -0.5); body.add(head);
+  head.add(ball(0.38, fur, 0, 0.02, 0, 1.08, 0.95, 0.95));
+  for (const s of [-1, 1]) head.add(ball(0.17, cream, s * 0.17, -0.12, -0.2, 1.15, 0.85, 0.85, 0));
+  head.add(ball(0.13, cream, 0, -0.1, -0.35, 1, 0.8, 1.1, 0.02));
+  head.add(ball(0.055, black, 0, -0.05, -0.5, 1.25, 0.9, 0.9, 0));
+  const eyes = [];
   for (const s of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.3, 4), fur);
-    ear.position.set(s * 0.16, 0.3, 0.02); ear.rotation.z = -s * 0.25; head.add(ear);
-    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.18, 4), dark);
-    inner.position.set(s * 0.16, 0.28, -0.04); inner.rotation.z = -s * 0.25; head.add(inner);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), dark);
-    eye.position.set(s * 0.12, 0.06, -0.25); head.add(eye);
+    const eye = new THREE.Group(); eye.position.set(s * 0.165, 0.07, -0.335); head.add(eye); eyes.push(eye);
+    eye.add(ball(0.082, black, 0, 0, 0, 0.9, 1.2, 0.55, 0));
+    eye.add(ball(0.03, white, -0.018, 0.038, -0.045, 1, 1, 0.5, 0));
+    eye.add(ball(0.014, white, 0.022, -0.03, -0.048, 1, 1, 0.5, 0));
+    head.add(ball(0.055, pink, s * 0.29, -0.07, -0.27, 1.3, 0.7, 0.4, 0));          // rosy cheek
+
+    const ear = new THREE.Group(); ear.position.set(s * 0.22, 0.27, 0.02); ear.rotation.z = -s * 0.32; head.add(ear);
+    const outer = inked(new THREE.ConeGeometry(0.17, 0.42, 16), fur, 0.026); outer.position.y = 0.14; outer.scale.z = 0.6; ear.add(outer);
+    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.26, 12), pink); inner.position.set(0, 0.1, -0.075); inner.scale.z = 0.4; ear.add(inner);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.18, 12), dark); tip.position.y = 0.28; tip.scale.z = 0.72; ear.add(tip);
   }
 
   const legs = [];
-  for (const [x, z] of [[-0.17, -0.32], [0.17, -0.32], [-0.17, 0.34], [0.17, 0.34]]) {
+  for (const [x, z] of [[-0.19, -0.27], [0.19, -0.27], [-0.19, 0.38], [0.19, 0.38]]) {
     const pivot = new THREE.Group(); pivot.position.set(x, 0.48, z);
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.46, 5), dark); leg.position.y = -0.23;
-    pivot.add(leg); body.add(pivot); legs.push(pivot);
+    const leg = inked(new THREE.CapsuleGeometry(0.095, 0.24, 6, 12), fur, 0.025); leg.position.y = -0.2; pivot.add(leg);
+    pivot.add(ball(0.105, dark, 0, -0.39, -0.03, 1, 0.75, 1.2, 0.022));
+    body.add(pivot); legs.push(pivot);
   }
 
-  const tail = new THREE.Group(); tail.position.set(0, 0.7, 0.5); body.add(tail);
-  const tailMesh = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.85, 6), fur); tailMesh.position.y = 0.4; tailMesh.rotation.x = Math.PI; tail.add(tailMesh);
-  const tip = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13, 0), cream); tip.position.y = 0.82; tail.add(tip);
+  // a fluffy brush of a tail with a white tip
+  const tail = new THREE.Group(); tail.position.set(0, 0.7, 0.48); body.add(tail);
+  const lathe = pts => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 20);
+  tail.add(inked(lathe([[0.02, 0], [0.13, 0.1], [0.24, 0.34], [0.27, 0.52], [0.22, 0.68]]), fur, 0.028));
+  tail.add(inked(lathe([[0.22, 0.68], [0.16, 0.82], [0.08, 0.92], [0.004, 0.99]]), cream, 0.028));
   tail.rotation.x = 1.15;
 
-  root.traverse(o => { if (o.isMesh) o.castShadow = true; });
-  return { root, body, head, legs, tail };
+  root.traverse(o => { if (o.isMesh) { o.castShadow = !o.userData.ink; o.receiveShadow = false; } });
+  return { root, body, head, legs, tail, eyes };
 }
 
 export class Fox {
@@ -155,6 +166,11 @@ export class Fox {
       tail.rotation.x = 1.15 + (0.15 - 1.15) * k; tail.rotation.z = 1.45 * k;
       body.scale.set(1, 1 + Math.sin(this.sleepPhase * 1.8) * 0.035 * k, 1);
     } else { body.scale.set(1, 1, 1); head.rotation.z = 0; tail.rotation.x = 1.15; }
+    // blink now and then; eyes stay shut while asleep
+    this.blinkT = (this.blinkT ?? 3) - dt;
+    if (this.blinkT < -0.12) this.blinkT = 2 + Math.random() * 3.5;
+    const lid = k > 0.4 || this.blinkT < 0 ? 0.12 : 1;
+    this.m.eyes.forEach(e => (e.scale.y = lid));
     const g = heightAt(this.pos.x, this.pos.z);
     this.blob.position.set(this.pos.x, Math.max(g, 0.02) + 0.03, this.pos.z);
     this.blob.scale.setScalar(Math.max(0.4, 1 - (this.pos.y - g) * 0.2));

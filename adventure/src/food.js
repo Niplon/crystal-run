@@ -1,8 +1,9 @@
 // Food: berry bushes on land and fish in the shallows.
 import * as THREE from 'three';
 import { heightAt, findShore, rng, TREE_POS } from './world.js';
+import { toon, ink, puff } from './toon.js';
 
-const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true, ...o });
+const M = (color, o = {}) => toon(color, o);
 
 export const BERRY_FOOD = 18, FISH_FOOD = 32;
 const BERRY_REGROW = 90, FISH_RESPAWN = 60;
@@ -13,18 +14,22 @@ export function buildFood(scene, start, colliders) {
   const slope = (x, z) => Math.abs(heightAt(x + 0.6, z) - heightAt(x - 0.6, z)) + Math.abs(heightAt(x, z + 0.6) - heightAt(x, z - 0.6));
 
   // ---------- berry bushes ----------
-  const leafM = M(0x2f6e48), berryM = M(0xd8344f, { emissive: 0x4a0812, roughness: 0.45 });
-  const bushG = new THREE.IcosahedronGeometry(0.75, 1), berryG = new THREE.IcosahedronGeometry(0.085, 0);
+  const leafM = M(0x2f9e6a), berryM = M(0xff3d66, { emissive: 0x66101f });
+  const shineM = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const shineG = new THREE.SphereGeometry(0.028, 6, 4);
+  const bushG = puff([[0, 0, 0, 0.66], [0.46, -0.14, 0.12, 0.42], [-0.44, -0.12, -0.1, 0.45], [0.05, 0.3, -0.05, 0.45]]);
+  const berryG = new THREE.SphereGeometry(0.11, 12, 9);
   const bushes = [];
   function addBush(x, z) {
     const h = heightAt(x, z), g = new THREE.Group();
     g.position.set(x, h, z);
     const leaves = new THREE.Mesh(bushG, leafM); leaves.position.y = 0.5; leaves.scale.set(1, 0.8, 1);
-    leaves.castShadow = leaves.receiveShadow = true; g.add(leaves);
+    leaves.castShadow = leaves.receiveShadow = true; ink(leaves, 0.032); g.add(leaves);
     const berries = new THREE.Group(); g.add(berries);
     for (let i = 0; i < 11; i++) {
       const a = rand() * Math.PI * 2, y = 0.25 + rand() * 0.6, r = 0.62 * Math.sqrt(1 - ((y - 0.5) / 0.65) ** 2) + 0.06;
-      const b = new THREE.Mesh(berryG, berryM); b.position.set(Math.cos(a) * r, y, Math.sin(a) * r); berries.add(b);
+      const b = new THREE.Mesh(berryG, berryM); b.position.set(Math.cos(a) * r * 1.12, y + 0.05, Math.sin(a) * r * 1.12); ink(b, 0.022);
+      const shine = new THREE.Mesh(shineG, shineM); shine.position.set(Math.cos(a) * 0.07, 0.055, Math.sin(a) * 0.07); b.add(shine); berries.add(b);
     }
     scene.add(g);
     colliders.push({ x, z, r: 0.6 });
@@ -45,9 +50,9 @@ export function buildFood(scene, start, colliders) {
   }
 
   // ---------- fish in the shallows ----------
-  const fishBodyG = new THREE.IcosahedronGeometry(0.2, 0); fishBodyG.scale(0.7, 0.5, 1.4);
+  const fishBodyG = new THREE.SphereGeometry(0.21, 16, 12); fishBodyG.scale(0.7, 0.5, 1.4);
   const finG = new THREE.ConeGeometry(0.13, 0.22, 3); finG.rotateX(Math.PI / 2); finG.translate(0, 0, 0.36);
-  const fishCols = [0xf0a24a, 0xc9d6dc, 0xe86f5a];
+  const fishCols = [0xffa62b, 0xfff2c9, 0xff6b57];
   const ringG = new THREE.RingGeometry(0.5, 0.58, 28); ringG.rotateX(-Math.PI / 2);
   const ringM = new THREE.MeshBasicMaterial({ color: 0xe9fbff, transparent: true, opacity: 0.6, depthWrite: false });
   const fish = [], ripples = [];
@@ -64,8 +69,8 @@ export function buildFood(scene, start, colliders) {
     }
     if (!spot) continue;
     for (let i = 0; i < 2; i++) {
-      const g = new THREE.Group(), mat = M(fishCols[(rand() * 3) | 0], { roughness: 0.35, emissive: 0x111111 });
-      g.add(new THREE.Mesh(fishBodyG, mat), new THREE.Mesh(finG, mat));
+      const g = new THREE.Group(), mat = M(fishCols[(rand() * 3) | 0], { emissive: 0x222222 });
+      g.add(ink(new THREE.Mesh(fishBodyG, mat), 0.025), ink(new THREE.Mesh(finG, mat), 0.02));
       scene.add(g);
       fish.push({ kind: 'fish', home: spot, group: g, angle: rand() * 6.28, radius: 0.9 + i * 0.6, speed: (0.8 + rand() * 0.5) * (i ? -1 : 1),
                   ready: true, timer: 0, pos: new THREE.Vector3() });

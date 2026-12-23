@@ -7,6 +7,7 @@ import { buildFood, BERRY_FOOD, FISH_FOOD } from './food.js';
 import { createDayNight } from './daynight.js';
 import { buildDen } from './den.js';
 import { buildSpirits, TREE_SAFE } from './spirits.js';
+import { buildEffects } from './effects.js';
 
 const $ = id => document.getElementById(id);
 const screen = $('screen');
@@ -16,12 +17,11 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+// no filmic tone mapping: cartoon colours should come out exactly as painted
 screen.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0xe7c7a1, 35, 150);
+scene.fog = new THREE.Fog(0xcfe9ee, 50, 180);
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 900);
 
 const hemi = new THREE.HemisphereLight(0xfff0dc, 0x3c6b5a, 1.6);
@@ -30,6 +30,8 @@ sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 120 });
 sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.03;
+sun.shadow.intensity = 0.7;          // light, coloured shadows instead of black ones
 scene.add(hemi, sun, sun.target);
 
 const world = buildWorld(scene);
@@ -37,6 +39,7 @@ const fox = new Fox(scene, world.start, world.colliders);
 const food = buildFood(scene, world.start, world.colliders);
 const den = buildDen(scene, world.start, world.colliders);
 const spirits = buildSpirits(scene);
+const effects = buildEffects(scene, world.start);
 const sky = createDayNight(scene, { sun, hemi, sky: world.sky, sunDisc: world.sunDisc });
 const input = new Input(screen, { joyBase: $('joyBase'), joyKnob: $('joyKnob'), jumpBtn: $('jump'), actBtn: $('act') });
 
@@ -104,7 +107,7 @@ const denGlow = new THREE.PointLight(0xffc68a, 0, 5, 1.5);   // a warm, safe glo
 denGlow.position.copy(den.bedSpot()).add(new THREE.Vector3(0, 1.2, 0)); scene.add(denGlow);
 function sleep() {
   sleeping = true; input.enabled = false; input.reset(); leaping = false;
-  fox.pos.copy(den.bedSpot()); fox.vel.set(0, 0, 0); fox.vy = 0; fox.facing = den.facing; fox.sleepTarget = 1;
+  fox.pos.copy(den.bedSpot()); fox.vel.set(0, 0, 0); fox.vy = 0; fox.facing = den.facing - 1.25; fox.sleepTarget = 1;   // lies across the mouth, so all of it shows
   sleepScene.t = 0;
   sleepScene.from = sky.clock.tod;
   sleepScene.to = sky.clock.tod >= 0.5 ? 1.27 : 0.27;                 // on to the next sunrise
@@ -314,6 +317,7 @@ function frame(now) {
   world.update(t, env.night);
   food.update(live ? dt : 0, t);
   den.update(dt, t);
+  effects.update(live ? dt : 0, t, fox, env.night, sleeping);
 
   // the light's shadow box follows the fox
   sun.target.position.copy(fox.pos);
@@ -335,5 +339,5 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 window.__gameReady = true;
-window.__game = { fox, food, den, spirits, sky, hunger, quest, cam }; // handle for tests and debugging in the console
+window.__game = { fox, food, den, spirits, sky, hunger, quest, cam, renderer }; // handle for tests and debugging in the console
 $('loading').hidden = true;
