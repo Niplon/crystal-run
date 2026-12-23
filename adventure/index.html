@@ -115,6 +115,15 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--spirit);outline-off
 .jump:active{transform:translateY(3px);box-shadow:0 2px 0 #071419}
 @media(pointer:coarse){.jump{display:block}}
 .screen:has(.ov:not([hidden])) :is(.jump,.pause,.chip,.meter,.quest,.prompt,.act,.sparks,.dialog){visibility:hidden}
+/* the story film */
+.film{position:absolute;inset:0;z-index:5;background:#000}
+.film[hidden],.watch[hidden]{display:none}
+.film video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.film .wait{position:absolute;inset:0;display:grid;place-items:center;margin:0;color:var(--soft);pointer-events:none}
+.film .wait[hidden]{display:none}
+.skip{position:absolute;top:calc(14px + var(--st));left:calc(14px + var(--sl));min-height:44px;padding:8px 20px;border-radius:999px;
+  background:#0f2730cc;color:var(--ink);font-weight:600;box-shadow:0 4px 14px #0006}
+.watch{display:block;margin:16px auto 0;min-height:44px;padding:8px 18px;background:none;color:var(--spirit);font-weight:600}
 #loading{position:absolute;inset:auto 0 12% 0;text-align:center;margin:0;z-index:4;color:var(--soft)}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}.meter,.act,.chill{animation:none!important}.zzz span{animation:none;opacity:1}}
 </style>
@@ -150,11 +159,17 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--spirit);outline-off
         <span class="touch-only">צד שמאל – ג'ויסטיק · צד ימין – להסתכל מסביב · ▲ לקפוץ · הכפתור הכתום לפעולה ולשיחה</span>
       </p>
       <button class="go" id="go">להתחיל</button>
+      <button class="watch" id="watch" data-intro>▶ לצפות בסיפור</button>
       <div data-intro><a class="back" href="../">← למשחק הריצה</a></div>
     </div>
   </div>
   <div class="fade" id="fade"></div>
   <div class="zzz" id="zzz" hidden aria-hidden="true"><span>z</span><span>z</span><span>z</span></div>
+  <div class="film" id="film" hidden>
+    <video id="filmV" playsinline preload="none" src="media/intro.mp4" aria-label="סרטון הפתיחה: סיפורו של השועל"></video>
+    <p class="wait" id="filmWait" hidden>טוען את הסיפור…</p>
+    <button class="skip" id="skip">דילוג ←</button>
+  </div>
   <p id="loading">טוען את העולם…</p>
 </div>
 <script>

@@ -4,6 +4,8 @@
 
 A 3D endless runner in a single HTML file: dodge rocks, jump over logs and collect crystals.
 
+The adventure opens with a one-minute story film (`adventure/media/intro.mp4`). It plays on the first start, can be skipped, and can be replayed from the title slide.
+
 ## Play
 
 Open `index.html` in a browser. No build step and no backend.

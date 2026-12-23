@@ -377,10 +377,10 @@ new ResizeObserver(() => {
 }).observe(screen);
 
 // ---------- game state ----------
-let state = 'intro'; // intro | play | paused
+let state = 'intro'; // intro | film | play | paused
 const ov = $('ov');
 function begin() {
-  if (state === 'intro') {
+  if (state === 'intro' || state === 'film') {
     say('המים נסוגו. השועל מתעורר על חוף זר, רטוב ולבד.',
         'הבית נעלם. עכשיו צריך למצוא אוכל, מסתור… ואולי גם להקה.',
         'השועל רעב. אולי יש משהו לאכול בשיחים שמעל החוף.');
@@ -399,13 +399,46 @@ function pause() {
     $('go').textContent = 'המשך'; ov.hidden = false; $('pz').textContent = '▶';
   } else if (state === 'paused') begin();
 }
-$('go').onclick = begin;
+
+// ---------- the story film ----------
+// Plays once, on the first start. After that the start button goes straight to the game,
+// and the film stays available from its own button on the title slide.
+const film = $('film'), filmV = $('filmV'), SEEN = 'spiritland.introSeen';
+const filmSeen = () => { try { return localStorage.getItem(SEEN) === '1'; } catch { return false; } };
+function playFilm() {
+  if (state !== 'intro') return;
+  state = 'film'; film.hidden = false; $('filmWait').hidden = false; $('skip').focus({ preventScroll: true });
+  filmV.play().catch(e => { if (e.name !== 'AbortError') endFilm(); });   // can't play here: just start the game
+}
+/** The film ended, was skipped or failed to load: on to the game. */
+function endFilm() {
+  if (state !== 'film') return;
+  try { localStorage.setItem(SEEN, '1'); } catch { /* private mode: it will simply play again next time */ }
+  begin();
+  filmV.pause(); film.hidden = true;
+}
+filmV.onended = filmV.onerror = endFilm;
+filmV.onplaying = () => { $('filmWait').hidden = true; };
+filmV.onwaiting = () => { $('filmWait').hidden = false; };
+$('skip').onclick = endFilm;
+$('watch').onclick = playFilm;
+
+function start() {
+  if (state === 'intro' && !filmSeen() && !matchMedia('(prefers-reduced-motion:reduce)').matches) playFilm();
+  else begin();
+}
+$('go').onclick = start;
 $('pz').onclick = pause;
 addEventListener('keydown', e => {
-  if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') pause();
-  else if (state === 'intro' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); begin(); }
+  if (state === 'film') {
+    if (!e.repeat && ['Escape', 'Enter', ' '].includes(e.key)) { e.preventDefault(); endFilm(); }
+  } else if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') pause();
+  else if (state === 'intro' && !e.repeat && (e.key === 'Enter' || e.key === ' ') && !e.target.closest?.('button,a')) { e.preventDefault(); start(); }
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') pause(); });
+document.addEventListener('visibilitychange', () => {
+  if (state === 'film') document.hidden ? filmV.pause() : filmV.play().catch(() => {});
+  else if (document.hidden && state === 'play') pause();
+});
 
 // ---------- loop ----------
 camera.position.set(world.start.x, world.start.y + 6, world.start.z + 10);
@@ -442,7 +475,7 @@ function frame(now) {
     if (toastTimer > 0 && (toastTimer -= Math.min(real, 0.25)) <= 0) nextToast(); // real seconds, so slow devices still read at normal speed
   }
   updateZzz();
-  renderer.render(scene, camera);
+  if (state !== 'film') renderer.render(scene, camera);   // the film covers the world
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
